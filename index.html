@@ -1,0 +1,210 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>GRAVITY THIEF</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;overflow:hidden;background:#050914;color:white;font-family:Arial,sans-serif;touch-action:none}
+canvas{display:block}
+#hud{position:fixed;top:15px;left:15px;right:15px;display:flex;justify-content:space-between;pointer-events:none;z-index:2}
+.panel{background:#101d32dd;border:1px solid #24d9ff66;padding:10px 14px;border-radius:12px}
+#message{position:fixed;top:85px;left:50%;transform:translateX(-50%);background:#101d32dd;padding:10px 16px;border-radius:10px;text-align:center;z-index:2;white-space:nowrap}
+#controls{position:fixed;bottom:25px;left:20px;right:20px;display:flex;justify-content:space-between;align-items:end;z-index:3}
+#arrows{display:grid;grid-template-columns:55px 55px 55px;gap:5px}
+button{border:1px solid #27dfff;background:#102c43dd;color:white;border-radius:13px;font-size:23px;width:55px;height:55px;touch-action:none}
+#steal{width:105px;height:75px;background:#6a24a9dd;font-size:15px;font-weight:bold;border:2px solid #e2a5ff}
+#overlay{position:fixed;inset:0;background:#030712ee;display:flex;align-items:center;justify-content:center;z-index:5;text-align:center;padding:25px}
+#overlay h1{font-size:38px;color:#31e4ff;letter-spacing:3px}
+#overlay button{width:auto;padding:0 28px;font-size:17px;background:#087d9d}
+.hidden{display:none}
+</style>
+</head>
+<body>
+<div id="hud">
+ <div class="panel">LEVEL 01</div>
+ <div class="panel">ENERGY: <span id="energy">100</span>%</div>
+</div>
+<div id="message">STEAL THE GRAVITY CORE</div>
+
+<div id="controls">
+ <div id="arrows">
+  <span></span><button data-key="up">▲</button><span></span>
+  <button data-key="left">◀</button><button data-key="down">▼</button><button data-key="right">▶</button>
+ </div>
+ <button id="steal">GRAVITY<br>THIEF</button>
+</div>
+
+<div id="overlay">
+ <div>
+  <h1>GRAVITY<br>THIEF</h1>
+  <p>Gravity is the ultimate weapon.</p>
+  <p>Enter the lab. Steal the core. Escape.</p>
+  <button id="start">ENTER THE LAB</button>
+ </div>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+let scene,camera,renderer,player,core;
+let keys={},started=false,stolen=false,energy=100;
+let velocityY=0,grounded=true;
+const clock=new THREE.Clock();
+
+function init(){
+ scene=new THREE.Scene();
+ scene.background=new THREE.Color(0x050b18);
+ scene.fog=new THREE.Fog(0x050b18,15,38);
+
+ camera=new THREE.PerspectiveCamera(65,innerWidth/innerHeight,.1,100);
+ renderer=new THREE.WebGLRenderer({antialias:true});
+ renderer.setSize(innerWidth,innerHeight);
+ renderer.setPixelRatio(Math.min(devicePixelRatio,2));
+ renderer.shadowMap.enabled=true;
+ document.body.appendChild(renderer.domElement);
+
+ scene.add(new THREE.HemisphereLight(0x9edfff,0x172035,2));
+ const light=new THREE.PointLight(0x20cfff,80,25);
+ light.position.set(0,7,0);scene.add(light);
+
+ const floor=new THREE.Mesh(
+  new THREE.BoxGeometry(22,1,22),
+  new THREE.MeshStandardMaterial({color:0x15243a,metalness:.6,roughness:.4})
+ );
+ floor.position.y=-.5;floor.receiveShadow=true;scene.add(floor);
+
+ const grid=new THREE.GridHelper(22,22,0x16bce9,0x243a55);
+ grid.position.y=.015;scene.add(grid);
+
+ function wall(x,y,z,w,h,d){
+  const m=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),
+   new THREE.MeshStandardMaterial({color:0x1b3150,metalness:.7,roughness:.3}));
+  m.position.set(x,y,z);scene.add(m);
+  const edge=new THREE.LineSegments(new THREE.EdgesGeometry(m.geometry),
+   new THREE.LineBasicMaterial({color:0x168cba}));
+  edge.position.copy(m.position);scene.add(edge);
+ }
+ wall(0,2,-11,22,4,1);
+ wall(0,2,11,22,4,1);
+ wall(-11,2,0,1,4,22);
+ wall(11,2,0,1,4,22);
+
+ // Futuristic pillars
+ for(let i=0;i<6;i++){
+  const x=(i%3-1)*6;
+  const z=Math.floor(i/3)*7-3;
+  const p=new THREE.Mesh(new THREE.BoxGeometry(1.3,3,1.3),
+   new THREE.MeshStandardMaterial({color:0x243c5b,metalness:.8}));
+  p.position.set(x,1.5,z);scene.add(p);
+ }
+
+ // Player
+ player=new THREE.Group();
+ const body=new THREE.Mesh(new THREE.CapsuleGeometry(.45,.9,4,8),
+  new THREE.MeshStandardMaterial({color:0x20dafa,metalness:.5,roughness:.3}));
+ body.position.y=.9;player.add(body);
+ const visor=new THREE.Mesh(new THREE.BoxGeometry(.55,.2,.1),
+  new THREE.MeshBasicMaterial({color:0xffffff}));
+ visor.position.set(0,1.25,-.4);player.add(visor);
+ player.position.set(0,0,7);scene.add(player);
+
+ // Gravity core
+ core=new THREE.Group();
+ const orb=new THREE.Mesh(new THREE.IcosahedronGeometry(.7,2),
+  new THREE.MeshStandardMaterial({color:0xffbd35,emissive:0xff7900,emissiveIntensity:1.5,metalness:.4}));
+ core.add(orb);
+ const ring=new THREE.Mesh(new THREE.TorusGeometry(1,.045,8,40),
+  new THREE.MeshBasicMaterial({color:0x32eaff}));
+ ring.rotation.x=Math.PI/2;core.add(ring);
+ core.position.set(0,1.2,-6);scene.add(core);
+
+ camera.position.set(0,7,13);
+ camera.lookAt(0,0,0);
+}
+
+function steal(){
+ if(!started)return;
+ if(stolen)return;
+ const dist=player.position.distanceTo(core.position);
+ if(dist<3){
+  stolen=true;
+  energy=100;
+  document.getElementById('message').innerText="CORE STOLEN! ESCAPE THE LAB!";
+  document.getElementById('steal').innerText="CORE\nSTOLEN";
+  core.children[0].material.color.set(0x35ffbb);
+ }else{
+  document.getElementById('message').innerText="GET CLOSER TO THE CORE!";
+ }
+}
+
+function update(dt){
+ if(!started)return;
+ const speed=5*dt;
+ let dx=0,dz=0;
+ if(keys.up)dz-=1;
+ if(keys.down)dz+=1;
+ if(keys.left)dx-=1;
+ if(keys.right)dx+=1;
+ const len=Math.hypot(dx,dz)||1;
+ player.position.x+=dx/len*speed;
+ player.position.z+=dz/len*speed;
+ player.position.x=Math.max(-9,Math.min(9,player.position.x));
+ player.position.z=Math.max(-9,Math.min(9,player.position.z));
+
+ if(stolen){
+  core.position.lerp(new THREE.Vector3(player.position.x,1.5,player.position.z),Math.min(1,dt*5));
+  if(player.position.distanceTo(new THREE.Vector3(0,0,7))<1.5){
+   document.getElementById('message').innerText="MISSION COMPLETE!";
+   document.getElementById('overlay').classList.remove('hidden');
+   document.querySelector('#overlay h1').innerHTML="MISSION<br>COMPLETE";
+   document.querySelector('#overlay p').innerText="You stole gravity. The world will never be the same.";
+   document.getElementById('start').innerText="PLAY AGAIN";
+   started=false;
+  }
+ }
+ core.rotation.y+=dt;
+ core.position.y=1.2+Math.sin(clock.elapsedTime*2)*.2;
+
+ camera.position.x=player.position.x;
+ camera.position.z=player.position.z+7;
+ camera.position.y=player.position.y+6;
+ camera.lookAt(player.position.x,1,player.position.z);
+ document.getElementById('energy').innerText=Math.max(0,Math.floor(energy));
+}
+
+function animate(){
+ requestAnimationFrame(animate);
+ const dt=Math.min(clock.getDelta(),.05);
+ update(dt);
+ renderer.render(scene,camera);
+}
+
+document.querySelectorAll('[data-key]').forEach(btn=>{
+ const k=btn.dataset.key;
+ btn.addEventListener('pointerdown',e=>{e.preventDefault();keys[k]=true;});
+ ['pointerup','pointerleave','pointercancel'].forEach(ev=>
+  btn.addEventListener(ev,()=>keys[k]=false));
+});
+document.getElementById('steal').addEventListener('pointerdown',e=>{
+ e.preventDefault();steal();
+});
+document.getElementById('start').onclick=()=>{
+ document.getElementById('overlay').classList.add('hidden');
+ if(!scene){init();animate();}
+ player.position.set(0,0,7);
+ core.position.set(0,1.2,-6);
+ stolen=false;started=true;
+ document.getElementById('message').innerText="STEAL THE GRAVITY CORE";
+ document.getElementById('steal').innerHTML="GRAVITY<br>THIEF";
+};
+onresize=()=>{
+ if(!camera)return;
+ camera.aspect=innerWidth/innerHeight;
+ camera.updateProjectionMatrix();
+ renderer.setSize(innerWidth,innerHeight);
+};
+</script>
+</body>
+</html>
