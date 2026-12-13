@@ -191,13 +191,19 @@ document.getElementById('steal').addEventListener('pointerdown',e=>{
  e.preventDefault();steal();
 });
 document.getElementById('start').onclick=()=>{
- document.getElementById('overlay').classList.add('hidden');
- if(!scene){init();animate();}
- player.position.set(0,0,7);
- core.position.set(0,1.2,-6);
- stolen=false;started=true;
- document.getElementById('message').innerText="STEAL THE GRAVITY CORE";
- document.getElementById('steal').innerHTML="GRAVITY<br>THIEF";
+ try{
+  if(typeof THREE==='undefined')throw new Error('three.js failed to load (check internet)');
+  if(!scene){init();animate();}
+  document.getElementById('overlay').classList.add('hidden');
+  player.position.set(0,0,7);
+  core.position.set(0,1.2,-6);
+  stolen=false;started=true;
+  document.getElementById('message').innerText="STEAL THE GRAVITY CORE";
+  document.getElementById('steal').innerHTML="GRAVITY<br>THIEF";
+ }catch(err){
+  scene=null;
+  document.querySelector('#overlay p').innerText="Error: "+err.message;
+ }
 };
 onresize=()=>{
  if(!camera)return;
