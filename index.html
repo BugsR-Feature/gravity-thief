@@ -102,7 +102,7 @@ function init(){
 
  // Player
  player=new THREE.Group();
- const body=new THREE.Mesh(new THREE.CylinderGeometry(.45,.45,.9,12)
+ const body=new THREE.Mesh(new THREE.CylinderGeometry(.45,.45,.9,12),
   new THREE.MeshStandardMaterial({color:0x20dafa,metalness:.5,roughness:.3}));
  body.position.y=.9;player.add(body);
  const visor=new THREE.Mesh(new THREE.BoxGeometry(.55,.2,.1),
