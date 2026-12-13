@@ -51,9 +51,10 @@ button{border:1px solid #27dfff;background:#102c43dd;color:white;border-radius:1
 let scene,camera,renderer,player,core;
 let keys={},started=false,stolen=false,energy=100;
 let velocityY=0,grounded=true;
-const clock=new THREE.Clock();
+let clock;
 
 function init(){
+  clock=new THREE.Clock();
  scene=new THREE.Scene();
  scene.background=new THREE.Color(0x050b18);
  scene.fog=new THREE.Fog(0x050b18,15,38);
